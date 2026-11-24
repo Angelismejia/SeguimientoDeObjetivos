@@ -65,11 +65,17 @@ export class ThemeService {
   }
 
   // Chart.js dibuja en un <canvas> y no lee CSS: los ejes, las etiquetas y la
-  // grilla toman sus colores de Chart.defaults. Los graficos que ya estan en
-  // pantalla no cambian; los toman la proxima vez que se construyen.
+  // grilla toman sus colores de Chart.defaults. Cambiar los defaults solo afecta
+  // a los graficos que se construyen despues, asi que tambien se redibujan los
+  // que ya estan en pantalla (antes se quedaban con el tema viejo hasta salir y
+  // volver a entrar). update() vuelve a resolver las opciones contra los defaults;
+  // 'none' lo hace sin animacion, para que el cambio de tema sea instantaneo.
   private colorearGraficos(theme: Theme): void {
     const oscuro = theme === 'Dark';
     Chart.defaults.color = oscuro ? '#9ca3af' : '#666';
     Chart.defaults.borderColor = oscuro ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.1)';
+    for (const grafico of Object.values(Chart.instances)) {
+      grafico.update('none');
+    }
   }
 }
