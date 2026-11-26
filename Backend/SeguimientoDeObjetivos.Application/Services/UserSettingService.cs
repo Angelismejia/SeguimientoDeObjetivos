@@ -39,6 +39,24 @@ namespace Application.Services
             return new ThemeDto { Theme = setting.Theme };
         }
 
+        public async Task<TimeZoneDto> UpdateTimeZoneAsync(int userId, TimeZoneDto dto)
+        {
+            // Una zona inventada no rompería nada (AppClock cae a la de la app), pero
+            // guardarla dejaría al usuario creyendo que se usa la suya.
+            if (!TimeZoneInfo.TryFindSystemTimeZoneById(dto.TimeZone, out _))
+                throw new BusinessRuleException("Zona horaria desconocida.");
+
+            var setting = await GetOrCreateAsync(userId);
+            if (setting.TimeZone != dto.TimeZone)
+            {
+                setting.TimeZone = dto.TimeZone;
+                await _userSettingRepository.UpdateAsync(setting);
+                await _unitOfWork.SaveChangesAsync();
+            }
+
+            return new TimeZoneDto { TimeZone = dto.TimeZone };
+        }
+
         private async Task<UserSetting> GetOrCreateAsync(int userId)
         {
             var setting = await _userSettingRepository.GetByUserIdAsync(userId);

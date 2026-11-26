@@ -53,7 +53,8 @@ public class FriendStreakServiceTests
             new TaskRepoFalso(tareas),
             new CompletionRepoFalso(completados),
             new UnitOfWorkFalso(),
-            new RelojFijo(Hoy));
+            new RelojFijo(Hoy),
+            new SinAjustes());
 
         var rachas = await servicio.GetForUserAsync(Ana);
         return rachas.Single().CurrentStreak;

@@ -18,6 +18,7 @@ namespace Application.Services
         private readonly ITaskCompletionRepository _completionRepository;
         private readonly IUnitOfWork _unitOfWork;
         private readonly IAppClock _appClock;
+        private readonly IUserSettingRepository _userSettingRepository;
 
         public FriendStreakService(
             IFriendStreakInvitationRepository invitationRepository,
@@ -27,8 +28,10 @@ namespace Application.Services
             ITaskRepository taskRepository,
             ITaskCompletionRepository completionRepository,
             IUnitOfWork unitOfWork,
-            IAppClock appClock)
+            IAppClock appClock,
+            IUserSettingRepository userSettingRepository)
         {
+            _userSettingRepository = userSettingRepository;
             _invitationRepository = invitationRepository;
             _friendStreakRepository = friendStreakRepository;
             _followRepository = followRepository;
@@ -164,7 +167,11 @@ namespace Application.Services
             // DateTime.Today aca era la hora del servidor (UTC en Azure), no la de
             // ninguno de los dos usuarios; usamos IAppClock para que coincida con el
             // mismo "hoy" que ya usa BadgeAwardService.
-            var today = _appClock.Today;
+            //
+            // La racha es de los dos, pero "si hoy ya cuenta" se mira desde quien la
+            // esta viendo (userAId): es su pantalla y su dia.
+            var zona = (await _userSettingRepository.GetByUserIdAsync(userAId))?.TimeZone;
+            var today = _appClock.TodayIn(zona);
             var cursor = today;
             if (!(daysA.Contains(today) && daysB.Contains(today)))
             {

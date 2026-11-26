@@ -14,6 +14,17 @@ internal sealed class RelojFijo : IAppClock
     public DateTime Now => _hoy;
     public DateTime Today => _hoy;
     public DateTime ToUtc(DateTime local) => local;
+    public DateTime NowIn(string? zona) => _hoy;
+    public DateTime TodayIn(string? zona) => _hoy;
+    public DateTime ToUtc(DateTime local, string? zona) => local;
+}
+
+// Ningun usuario guardo ajustes: todos usan la zona de la app.
+internal sealed class SinAjustes : IUserSettingRepository
+{
+    public Task<UserSetting?> GetByUserIdAsync(int userId) => Task.FromResult<UserSetting?>(null);
+    public Task<UserSetting> CreateAsync(UserSetting setting) => throw new NotSupportedException();
+    public Task<UserSetting> UpdateAsync(UserSetting setting) => throw new NotSupportedException();
 }
 
 internal sealed class UnitOfWorkFalso : IUnitOfWork

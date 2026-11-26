@@ -15,6 +15,7 @@ namespace Application.Services
         private readonly IUnitOfWork _unitOfWork;
         private readonly INotificationService _notificationService;
         private readonly IAppClock _appClock;
+        private readonly IUserSettingRepository _userSettingRepository;
 
         // BadgeType (tal como se guarda en la tabla Badges) -> condición para ganarla.
         // tasksCompleted, objectivesCompleted y currentStreak son los tres números
@@ -37,8 +38,10 @@ namespace Application.Services
             IObjectiveRepository objectiveRepository,
             IUnitOfWork unitOfWork,
             INotificationService notificationService,
-            IAppClock appClock)
+            IAppClock appClock,
+            IUserSettingRepository userSettingRepository)
         {
+            _userSettingRepository = userSettingRepository;
             _badgeRepository = badgeRepository;
             _taskRepository = taskRepository;
             _objectiveRepository = objectiveRepository;
@@ -54,7 +57,10 @@ namespace Application.Services
 
             var tasksCompleted = tasks.Count(t => t.Status == TaskItemStatus.Completed);
             var objectivesCompleted = objectives.Count(o => o.Status == ObjectiveStatus.Completed);
-            var currentStreak = ComputeCurrentStreak(tasks, _appClock.Today);
+            // El "hoy" del usuario, no el de la app: a alguien en otra zona la racha
+            // se le cortaba o se le estiraba un dia segun la hora.
+            var zona = (await _userSettingRepository.GetByUserIdAsync(userId))?.TimeZone;
+            var currentStreak = ComputeCurrentStreak(tasks, _appClock.TodayIn(zona));
 
             var badges = await _badgeRepository.GetAllAsync();
             var awardedAny = false;

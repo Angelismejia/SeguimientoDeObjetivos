@@ -115,6 +115,14 @@ namespace Api.Controllers
             return Ok(await _userSettingService.UpdateThemeAsync(id, dto));
         }
 
+        // La llama el front solo, con la zona del navegador, al abrir la app.
+        [HttpPut("{id}/time-zone")]
+        public async Task<ActionResult<TimeZoneDto>> UpdateTimeZone(int id, TimeZoneDto dto)
+        {
+            if (id != RequesterId) return Forbid();
+            return Ok(await _userSettingService.UpdateTimeZoneAsync(id, dto));
+        }
+
         [HttpGet("{id}/export")]
         public async Task<ActionResult<UserDataExportDto>> ExportData(int id)
         {

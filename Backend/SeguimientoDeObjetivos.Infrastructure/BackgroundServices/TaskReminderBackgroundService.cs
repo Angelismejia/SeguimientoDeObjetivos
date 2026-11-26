@@ -51,52 +51,65 @@ namespace Infrastructure.BackgroundServices
 
             // DateTime.Today / DateTime.Now aca eran la hora del servidor (UTC en
             // Azure), no la del usuario que programo la tarea con ScheduledTime en
-            // su propia hora local -> los recordatorios llegaban desfasados.
-            var today = _appClock.Today;
-            var now = _appClock.Now.TimeOfDay;
-
-            // CreatedAt se guarda en UTC (ver Notification.CreatedAt), asi que para
-            // "ya se lo notifique hoy" comparamos contra el rango UTC del dia local,
-            // no contra .Date directamente (eso mezclaria UTC con hora local otra vez).
-            var todayStartUtc = _appClock.ToUtc(today);
-            var todayEndUtc = todayStartUtc.AddDays(1);
-
-            // La base solo hace el primer filtro grueso: tareas con hora que ya
-            // empezaron y no terminaron su repeticion. Si toca HOY (recurrencia) y
-            // si ya llego su momento de aviso lo decide RecurrenciaDeTareas, la
-            // misma regla que usa el front para el calendario.
+            // su propia hora local -> los recordatorios llegaban desfasados. Despues
+            // se paso a la zona de la app, pero era UNA para todos: a alguien en
+            // otra zona le avisaba a la hora de la app, no a la suya. Ahora cada
+            // tarea se mira con el "hoy" y la hora de su dueño (UserSetting.TimeZone).
             //
+            // Ninguna zona habitada esta a mas de 14 h de UTC, asi que el "hoy" de
+            // cualquier usuario cae entre ayer y mañana de la app: ese es el filtro
+            // grueso que hace la base.
+            var hoyApp = _appClock.Today;
+            var desde = hoyApp.AddDays(-1);
+            var hasta = hoyApp.AddDays(1);
+
+            // Si toca HOY (recurrencia) y si ya llego su momento de aviso lo decide
+            // RecurrenciaDeTareas, la misma regla que usa el front para el calendario.
             // Antes se pedia ScheduledDate == hoy, y una recurrente solo tiene UNA
             // ScheduledDate (el dia que empieza): avisaba el primer dia y nunca mas.
             var candidatas = await db.Tasks
                 .Where(t => t.ScheduledTime != null
-                    && t.ScheduledDate.Date <= today
-                    && (t.IsRecurring || t.ScheduledDate.Date == today)
-                    && (t.EndRepeatDate == null || t.EndRepeatDate.Value.Date >= today)
+                    && t.ScheduledDate.Date <= hasta
+                    && (t.IsRecurring || t.ScheduledDate.Date >= desde)
+                    && (t.EndRepeatDate == null || t.EndRepeatDate.Value.Date >= desde)
                     && t.Status != TaskItemStatus.Skipped)
                 .ToListAsync(stoppingToken);
 
             if (candidatas.Count == 0) return;
 
-            // Las recurrentes no usan Status: lo hecho hoy esta en TaskCompletions.
+            var duenios = candidatas.Select(t => t.UserId).Distinct().ToList();
+            var zonas = await db.UserSettings
+                .Where(s => duenios.Contains(s.UserId) && s.TimeZone != null)
+                .ToDictionaryAsync(s => s.UserId, s => s.TimeZone, stoppingToken);
+
+            // Las recurrentes no usan Status: lo hecho en cada dia esta en TaskCompletions.
             var ids = candidatas.Select(t => t.Id).ToList();
-            var hechasHoy = (await db.TaskCompletions
-                .Where(c => ids.Contains(c.TaskId) && c.Date == today)
-                .Select(c => c.TaskId)
-                .ToListAsync(stoppingToken)).ToHashSet();
+            var hechas = (await db.TaskCompletions
+                .Where(c => ids.Contains(c.TaskId) && c.Date >= desde && c.Date <= hasta)
+                .Select(c => new { c.TaskId, c.Date })
+                .ToListAsync(stoppingToken))
+                .Select(c => (c.TaskId, c.Date.Date))
+                .ToHashSet();
 
-            var dueTasks = candidatas
-                .Where(t => RecurrenciaDeTareas.DebeAvisar(t, hechasHoy.Contains(t.Id), today, now))
-                .ToList();
-
-            if (dueTasks.Count == 0) return;
-
-            foreach (var task in dueTasks)
+            foreach (var task in candidatas)
             {
+                var zona = zonas.GetValueOrDefault(task.UserId);
+                var hoy = _appClock.TodayIn(zona);
+                var ahora = _appClock.NowIn(zona).TimeOfDay;
+
+                if (!RecurrenciaDeTareas.DebeAvisar(task, hechas.Contains((task.Id, hoy)), hoy, ahora))
+                    continue;
+
+                // CreatedAt se guarda en UTC (ver Notification.CreatedAt), asi que para
+                // "ya se lo notifique hoy" se compara contra el rango UTC del dia del
+                // usuario, no contra .Date (eso mezclaria UTC con hora local otra vez).
+                var hoyInicioUtc = _appClock.ToUtc(hoy, zona);
+                var hoyFinUtc = _appClock.ToUtc(hoy.AddDays(1), zona);
+
                 var alreadyNotified = await db.Notifications.AnyAsync(n =>
                     n.TaskId == task.Id
                     && n.Type == "TaskReminder"
-                    && n.CreatedAt >= todayStartUtc && n.CreatedAt < todayEndUtc, stoppingToken);
+                    && n.CreatedAt >= hoyInicioUtc && n.CreatedAt < hoyFinUtc, stoppingToken);
 
                 if (alreadyNotified) continue;
 

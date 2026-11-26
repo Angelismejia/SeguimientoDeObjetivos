@@ -18,5 +18,11 @@ namespace Application.Interfaces
         /// Sirve para armar rangos "desde/hasta" comparables contra esas columnas.
         /// </summary>
         DateTime ToUtc(DateTime localDateTime);
+
+        // Lo mismo pero en la zona de un usuario (UserSetting.TimeZone). Con null o
+        // una zona que no existe se usa la de la app, asi que nunca fallan.
+        DateTime NowIn(string? timeZoneId);
+        DateTime TodayIn(string? timeZoneId);
+        DateTime ToUtc(DateTime localDateTime, string? timeZoneId);
     }
 }
