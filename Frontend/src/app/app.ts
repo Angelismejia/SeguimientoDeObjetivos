@@ -102,6 +102,7 @@ export class App {
     this.themeService.getTheme(this.authService.getUserId()).subscribe({
       error: () => { this.temaSincronizado = false; }
     });
+    this.userService.syncTimeZone(this.authService.getUserId());
   }
 
   private refreshUnreadCount(): void {

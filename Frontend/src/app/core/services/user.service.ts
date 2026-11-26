@@ -56,6 +56,33 @@ export class UserService {
     return this.http.delete<void>(`${this.url}/${id}/account`, { body: data });
   }
 
+  /**
+   * Le dice al backend la zona horaria del navegador ("America/Madrid"), que es
+   * la que decide el "hoy" de las rachas y la hora de los recordatorios. Solo se
+   * manda cuando cambia respecto de la ultima vez (al instalar o al viajar).
+   */
+  syncTimeZone(id: number): void {
+    let zona: string;
+    try {
+      zona = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    } catch {
+      return;
+    }
+    if (!zona) return;
+
+    const CLAVE = 'timeZone';
+    try {
+      if (localStorage.getItem(CLAVE) === zona) return;
+    } catch { /* sin storage: se manda igual */ }
+
+    this.http.put(`${this.url}/${id}/time-zone`, { timeZone: zona }).subscribe({
+      next: () => { try { localStorage.setItem(CLAVE, zona); } catch { /* sin storage */ } },
+      // Si falla no pasa nada grave: se sigue usando la zona de la app y se
+      // reintenta la proxima vez que se abra.
+      error: () => {}
+    });
+  }
+
   uploadPhoto(id: number, file: File): Observable<User> {
     const formData = new FormData();
     formData.append('file', file);
