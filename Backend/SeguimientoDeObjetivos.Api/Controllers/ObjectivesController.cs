@@ -1,5 +1,6 @@
 using System.Linq;
 using System.Security.Claims;
+using Application.Common;
 using Application.DTOs.Objectives;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -63,9 +64,17 @@ namespace Api.Controllers
         // El feed de Comunidad: objetivos publicos de quienes sigues, con su dueño
         // y sus reacciones, en una sola peticion. Solo muestra lo del propio
         // usuario que pide, asi que no necesita mas control que el token.
+        //
+        // Lo mas reciente primero. Para la pagina siguiente se mandan beforeDate y
+        // beforeId, que son los del ultimo item recibido; beforeDate va como texto
+        // ISO y se lee en UTC (ver FeedDeComunidad.CursorUtc).
         [HttpGet("feed")]
-        public async Task<ActionResult<IEnumerable<CommunityFeedItemDto>>> GetFeed([FromQuery] int limit = 30)
-            => Ok(await _socialService.GetFeedAsync(RequesterId, limit));
+        public async Task<ActionResult<IEnumerable<CommunityFeedItemDto>>> GetFeed(
+            [FromQuery] int limit = 20,
+            [FromQuery] string? beforeDate = null,
+            [FromQuery] int? beforeId = null)
+            => Ok(await _socialService.GetFeedAsync(
+                RequesterId, limit, FeedDeComunidad.CursorUtc(beforeDate), beforeId));
 
 
         [HttpPut("{id}/like")]

@@ -42,14 +42,20 @@ namespace Application.Services
         // los likes de cada persona seguida por separado: con 50 seguidos eran 100
         // peticiones. La regla de visibilidad es la misma que en GET api/objectives:
         // solo de quienes sigues, y nunca los privados.
-        public async Task<IEnumerable<CommunityFeedItemDto>> GetFeedAsync(int requesterId, int limit)
+        //
+        // Se pagina por cursor, igual que el diario y las alertas: beforeDate +
+        // beforeId son la fecha y el id del ULTIMO item que el front ya tiene. El
+        // orden lo pone FeedDeComunidad, no este metodo.
+        public async Task<IEnumerable<CommunityFeedItemDto>> GetFeedAsync(
+            int requesterId, int limit, DateTime? beforeDate = null, int? beforeId = null)
         {
             var seguidos = (await _followRepository.GetFollowingAsync(requesterId))
                 .Select(f => f.FollowingId)
                 .ToList();
             if (seguidos.Count == 0) return Enumerable.Empty<CommunityFeedItemDto>();
 
-            var objetivos = (await _objectiveRepository.GetPublicFeedAsync(seguidos, Paginacion.Limite(limit))).ToList();
+            var objetivos = (await _objectiveRepository.GetPublicFeedAsync(
+                seguidos, Paginacion.Limite(limit), beforeDate, beforeId)).ToList();
             var social = (await GetSummariesAsync(requesterId, objetivos.Select(o => o.Id)))
                 .ToDictionary(s => s.ObjectiveId);
 
@@ -63,7 +69,8 @@ namespace Application.Services
                     Name = o.User.Name,
                     ProfilePhotoUrl = o.User.ProfilePhotoUrl
                 },
-                Social = social[o.Id]
+                Social = social[o.Id],
+                FeedDate = FeedDeComunidad.FechaDeActividad(o)
             }).ToList();
         }
 
