@@ -15,8 +15,8 @@ namespace SeguimientoDeObjetivos.Tests;
 
 // Likes y comentarios en Comunidad. Se arma el controller con los servicios
 // REALES y solo los repositorios falsos, asi se prueba la regla completa: quien
-// puede ver el objetivo (controller), que este logrado (servicio) y a quien le
-// llega la alerta.
+// puede ver el objetivo (controller), que admita reacciones (servicio) y a quien
+// le llega la alerta.
 public class ComunidadLikesYComentariosTests
 {
     private const int Duenio = 1;
@@ -110,13 +110,47 @@ public class ComunidadLikesYComentariosTests
         Assert.Empty(e.Social.Comentarios);
     }
 
+    // Antes solo se podia reaccionar a los logrados. El animo sirve justo cuando
+    // la persona va a mitad de camino, asi que ahora tambien vale lo que esta en
+    // marcha; el texto de la alerta es el que cambia.
     [Fact]
-    public async Task Un_objetivo_que_todavia_no_se_logro_no_admite_likes()
+    public async Task Un_objetivo_en_marcha_admite_likes_con_otro_aviso()
     {
         var e = new Escenario(Objetivo(ObjectiveStatus.InProgress));
 
+        var respuesta = await e.Como(Amigo).Like(50);
+
+        var resumen = (ObjectiveSocialDto)Assert.IsType<OkObjectResult>(respuesta.Result).Value!;
+        Assert.Equal(1, resumen.LikeCount);
+        var alerta = Assert.Single(e.Alertas.Creadas);
+        Assert.Equal("objective_liked", alerta.Type);
+        Assert.Contains("cómo vas", alerta.Message);
+        Assert.DoesNotContain("cumpliste", alerta.Message);
+    }
+
+    [Fact]
+    public async Task Un_objetivo_en_marcha_se_puede_comentar()
+    {
+        var e = new Escenario(Objetivo(ObjectiveStatus.InProgress));
+
+        await e.Como(Amigo).AddComment(50, new CreateObjectiveCommentDto { Content = "¡Vas bien!" });
+
+        Assert.Single(e.Social.Comentarios);
+        var alerta = Assert.Single(e.Alertas.Creadas);
+        Assert.Contains("comentó tu objetivo", alerta.Message);
+    }
+
+    // Lo cancelado no se celebra ni se alienta: ahi no hay nada que decir.
+    [Fact]
+    public async Task Un_objetivo_cancelado_no_admite_reacciones()
+    {
+        var e = new Escenario(Objetivo(ObjectiveStatus.Cancelled));
+
         await Assert.ThrowsAsync<BusinessRuleException>(() => e.Como(Amigo).Like(50));
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            e.Como(Amigo).AddComment(50, new CreateObjectiveCommentDto { Content = "Hola" }));
         Assert.Empty(e.Social.Likes);
+        Assert.Empty(e.Social.Comentarios);
     }
 
     [Fact]

@@ -95,7 +95,7 @@ namespace Application.Services
         // asi un doble click no le muestra nada raro al usuario.
         public async Task<ObjectiveSocialDto> SetLikeAsync(int requesterId, int objectiveId, bool liked)
         {
-            var objective = await ObjetivoLogradoAsync(objectiveId);
+            var objective = await ObjetivoQueAdmiteReaccionesAsync(objectiveId);
             var existente = await _socialRepository.GetLikeAsync(objectiveId, requesterId);
 
             if (liked && existente is null)
@@ -105,8 +105,10 @@ namespace Application.Services
                 await AvisarAlDuenioAsync(objective, requesterId, nombre => new CreateNotificationDto
                 {
                     UserId = objective.UserId,
-                    Title = "¡Le gustó tu logro!",
-                    Message = $"A {nombre} le gustó que cumpliste \"{objective.Title}\".",
+                    Title = EsLogro(objective) ? "¡Le gustó tu logro!" : "¡Te están apoyando!",
+                    Message = EsLogro(objective)
+                        ? $"A {nombre} le gustó que cumpliste \"{objective.Title}\"."
+                        : $"A {nombre} le gusta cómo vas con \"{objective.Title}\".",
                     Type = "objective_liked"
                 });
             }
@@ -138,7 +140,7 @@ namespace Application.Services
             if (contenido.Length == 0)
                 throw new BusinessRuleException("El comentario no puede estar vacío.");
 
-            var objective = await ObjetivoLogradoAsync(objectiveId);
+            var objective = await ObjetivoQueAdmiteReaccionesAsync(objectiveId);
             var autor = await _userRepository.GetByIdAsync(requesterId);
             if (autor is null) throw new NotFoundException("User", requesterId);
 
@@ -156,7 +158,9 @@ namespace Application.Services
             {
                 UserId = objective.UserId,
                 Title = "Nuevo comentario",
-                Message = $"{nombre} comentó tu logro \"{objective.Title}\": \"{Extracto(contenido)}\"",
+                Message = EsLogro(objective)
+                    ? $"{nombre} comentó tu logro \"{objective.Title}\": \"{Extracto(contenido)}\""
+                    : $"{nombre} comentó tu objetivo \"{objective.Title}\": \"{Extracto(contenido)}\"",
                 Type = "objective_comment"
             });
 
@@ -177,16 +181,20 @@ namespace Application.Services
         public Task<IEnumerable<int>> GetLikedObjectiveIdsAsync(int userId)
             => _socialRepository.GetLikedObjectiveIdsAsync(userId);
 
-        // La comunidad es para celebrar lo que los amigos ya lograron: los objetivos
-        // en marcha se ven, pero no se les da like ni se comentan.
-        private async Task<Objective> ObjetivoLogradoAsync(int objectiveId)
+        // Se puede reaccionar a cualquier objetivo que siga vivo, no solo a los
+        // logrados: felicitar algo ya terminado es simpatico, pero el animo sirve
+        // justo cuando la persona va a mitad de camino. Un objetivo cancelado no
+        // admite nada: no hay nada que celebrar ni que alentar ahi.
+        private async Task<Objective> ObjetivoQueAdmiteReaccionesAsync(int objectiveId)
         {
             var objective = await _objectiveRepository.GetByIdAsync(objectiveId);
             if (objective is null) throw new NotFoundException("Objective", objectiveId);
-            if (objective.Status != ObjectiveStatus.Completed)
-                throw new BusinessRuleException("Solo se puede reaccionar a objetivos logrados.");
+            if (objective.Status == ObjectiveStatus.Cancelled)
+                throw new BusinessRuleException("No se puede reaccionar a un objetivo cancelado.");
             return objective;
         }
+
+        private static bool EsLogro(Objective o) => o.Status == ObjectiveStatus.Completed;
 
         // Nadie recibe una alerta por reaccionar a lo suyo.
         private async Task AvisarAlDuenioAsync(Objective objective, int requesterId, Func<string, CreateNotificationDto> armar)
