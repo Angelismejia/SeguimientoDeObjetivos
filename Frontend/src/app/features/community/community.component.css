@@ -178,14 +178,30 @@ button:disabled { opacity: 0.6; cursor: default; }
 }
 .activity-item:first-child { border-top: none; }
 
+/* Dueño a la izquierda y cuando paso a la derecha. En pantalla angosta la
+   fecha baja debajo del nombre en vez de apretarlo. */
+.activity-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
 .activity-owner {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  max-width: 100%;
-  margin-bottom: 8px;
+  min-width: 0;
   text-decoration: none;
   color: inherit;
+}
+
+.activity-date {
+  flex-shrink: 0;
+  font-size: 0.78rem;
+  color: var(--texto-3);
+  white-space: nowrap;
 }
 .avatar-sm { width: 28px; height: 28px; }
 .avatar-sm.avatar-empty { font-size: 28px; }
@@ -213,6 +229,14 @@ button:disabled { opacity: 0.6; cursor: default; }
   background: var(--superficie-3);
   color: var(--texto-3);
 }
+/* La insignia de logrado lleva la copa: se reconoce de un vistazo sin leer. */
+.chip-Completed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.chip-Completed .material-icons-round { font-size: 0.95rem; }
+
 .chip-InProgress { background: var(--tinte-primario); color: var(--violeta-texto); }
 .chip-Completed { background: var(--tinte-exito); color: var(--exito-texto); }
 .chip-Cancelled { background: var(--tinte-peligro); color: var(--peligro-texto); }
@@ -350,6 +374,14 @@ button:disabled { opacity: 0.6; cursor: default; }
 
 /* En pantallas chicas se aliviana el padding; el boton se queda al lado del
    nombre, que se corta con puntos suspensivos en vez de empujarlo fuera. */
+/* Centrado y a lo ancho de la tarjeta: es el final de la lista, no una accion
+   suelta al costado. */
+.load-more {
+  display: block;
+  width: 100%;
+  margin-top: 14px;
+}
+
 @media (max-width: 520px) {
   .community-page { padding: 20px 14px 48px; }
   .card { padding: 18px 14px; border-radius: 14px; }
@@ -360,4 +392,7 @@ button:disabled { opacity: 0.6; cursor: default; }
   .comments { padding: 10px; }
   /* El boton Enviar baja debajo del texto en vez de achicar el cuadro. */
   .comment-form { flex-direction: column; align-items: stretch; }
+  /* La fecha baja debajo del nombre: apretadas en una linea no se lee ninguna. */
+  .activity-top { flex-direction: column; align-items: flex-start; gap: 4px; }
+  .activity-date { padding-left: 36px; }
 }

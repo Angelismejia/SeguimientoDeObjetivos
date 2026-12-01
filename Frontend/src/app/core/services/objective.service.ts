@@ -43,8 +43,16 @@ export class ObjectiveService {
   // ── Comunidad: likes y comentarios en objetivos logrados ──
 
   /** Objetivos publicos de quienes sigo, con dueño y reacciones, en una sola peticion. */
-  getFeed(limit = 30): Observable<CommunityFeedItem[]> {
-    return this.http.get<CommunityFeedItem[]>(`${this.url}/feed?limit=${limit}`);
+  /**
+   * El feed de Comunidad, lo mas reciente primero. Para la pagina siguiente se
+   * manda el cursor: la feedDate y el id del ultimo item que ya se tiene.
+   */
+  getFeed(limit: number, cursor?: { date: string; id: number }): Observable<CommunityFeedItem[]> {
+    let params = `?limit=${limit}`;
+    if (cursor) {
+      params += `&beforeDate=${encodeURIComponent(cursor.date)}&beforeId=${cursor.id}`;
+    }
+    return this.http.get<CommunityFeedItem[]>(`${this.url}/feed${params}`);
   }
 
 

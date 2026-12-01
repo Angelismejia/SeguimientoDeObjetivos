@@ -46,6 +46,12 @@ export interface CommunityFeedItem {
   objective: Objective;
   owner: { id: number; username: string; name: string; profilePhotoUrl?: string | null };
   social: ObjectiveSocial;
+  /**
+   * Cuando paso algo con el objetivo (su ultima edicion, o su creacion si nunca
+   * se edito). Ordena el feed, se muestra como "hace 2 h" y es la mitad del
+   * cursor para pedir la pagina siguiente.
+   */
+  feedDate: string;
 }
 
 /** Likes y comentarios de un objetivo, vistos por quien los pide. */

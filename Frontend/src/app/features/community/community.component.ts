@@ -14,10 +14,13 @@ import {
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
 import { environment } from '../../../environments/environment';
 import { mensajeDeError } from '../../core/utils/http-error.util';
-import { fechaDelBackend } from '../../core/utils/fecha.util';
+import { fechaDelBackend, tiempoRelativo } from '../../core/utils/fecha.util';
 
 /** Cuantas personas se muestran: sin buscar, una muestra; buscando, los primeros resultados. */
 const PERSONAS_POR_PAGINA = 30;
+
+/** Cuantos objetivos trae cada pagina del feed. El resto llega con "Ver más". */
+const OBJETIVOS_POR_PAGINA = 20;
 
 const STATUS_LABEL: Record<ObjectiveStatus, string> = {
   Pending: 'Pendiente',
@@ -50,10 +53,16 @@ export class CommunityComponent implements OnInit {
   pendingIds = signal<Set<number>>(new Set());
   unfollowTarget = signal<User | null>(null);
 
-  // El feed llega ya ordenado del backend: logrados primero, despues lo mas
-  // reciente. Antes se pedian los objetivos de cada persona seguida por separado.
+  // El feed llega ya ordenado del backend: lo mas reciente primero, sin importar
+  // el estado. Antes se pedian los objetivos de cada persona seguida por separado
+  // y los logrados se clavaban arriba, tapando todo lo que pasaba despues.
   activity = signal<CommunityFeedItem[]>([]);
   activityLoading = signal(false);
+  // Se pide una pagina mas larga de la que se muestra para saber si hay mas:
+  // si el backend devolvio la pagina llena, es que queda cola.
+  activityHasMore = signal(false);
+  activityMoreLoading = signal(false);
+  activityMoreError = signal('');
   searching = signal(false);
   private searchTerms = new Subject<string>();
   private destroyRef = inject(DestroyRef);
@@ -132,27 +141,81 @@ export class CommunityComponent implements OnInit {
     if (this.followingIds().size === 0) {
       this.activity.set([]);
       this.socialById.set(new Map());
+      this.activityHasMore.set(false);
       return;
     }
     this.activityLoading.set(true);
-    this.objectiveService.getFeed().subscribe({
+    this.activityMoreError.set('');
+    this.objectiveService.getFeed(OBJETIVOS_POR_PAGINA).subscribe({
       next: items => {
         this.activity.set(items);
         this.socialById.set(new Map(items.map(i => [i.objective.id, i.social] as [number, ObjectiveSocial])));
+        this.activityHasMore.set(items.length === OBJETIVOS_POR_PAGINA);
         this.activityLoading.set(false);
       },
       error: () => {
         // Sin feed la pagina sigue sirviendo para buscar y seguir personas.
         this.activity.set([]);
+        this.activityHasMore.set(false);
         this.activityLoading.set(false);
       }
     });
   }
 
+  // El cursor es el ultimo item que ya se tiene: "los anteriores a este".
+  loadMoreActivity(): void {
+    const ultimo = this.activity().at(-1);
+    if (!ultimo || this.activityMoreLoading()) return;
+
+    this.activityMoreLoading.set(true);
+    this.activityMoreError.set('');
+    this.objectiveService
+      .getFeed(OBJETIVOS_POR_PAGINA, { date: ultimo.feedDate, id: ultimo.objective.id })
+      .subscribe({
+        next: items => {
+          // Si una persona publico algo entre una pagina y la otra, el cursor
+          // evita que algo se repita; por si acaso se filtra por id igual.
+          const vistos = new Set(this.activity().map(i => i.objective.id));
+          const nuevos = items.filter(i => !vistos.has(i.objective.id));
+
+          this.activity.set([...this.activity(), ...nuevos]);
+          const social = new Map(this.socialById());
+          for (const i of nuevos) social.set(i.objective.id, i.social);
+          this.socialById.set(social);
+
+          this.activityHasMore.set(items.length === OBJETIVOS_POR_PAGINA);
+          this.activityMoreLoading.set(false);
+        },
+        error: (e) => {
+          this.activityMoreLoading.set(false);
+          this.activityMoreError.set(mensajeDeError(e, 'No se pudo cargar más actividad.'));
+        }
+      });
+  }
+
+  /** La fecha que ordena el item, ya convertida a hora local. */
+  feedDate(item: CommunityFeedItem): Date {
+    return fechaDelBackend(item.feedDate);
+  }
+
+  /** "hace 2 horas"; null cuando ya pasó una semana y conviene la fecha. */
+  cuando(item: CommunityFeedItem): string | null {
+    return tiempoRelativo(this.feedDate(item));
+  }
+
   // ── Likes y comentarios ──────────────────────────────
 
+  // Se reacciona a cualquier objetivo vivo, no solo a los logrados: el animo
+  // sirve justo cuando la persona va a mitad de camino. Lo cancelado no.
   canReact(objective: Objective): boolean {
-    return objective.status === 'Completed';
+    return objective.status !== 'Cancelled';
+  }
+
+  /** El texto de "todavía no hay comentarios", segun si es un logro o algo en marcha. */
+  textoSinComentarios(item: CommunityFeedItem): string {
+    return item.objective.status === 'Completed'
+      ? `Sé el primero en felicitar a ${item.owner.name}.`
+      : `Sé el primero en darle ánimo a ${item.owner.name}.`;
   }
 
   socialOf(objective: Objective): ObjectiveSocial {
@@ -323,6 +386,10 @@ export class CommunityComponent implements OnInit {
         ids.delete(target.id);
         this.followingIds.set(ids);
         this.activity.set(this.activity().filter(i => i.owner.id !== target.id));
+        // Quitar sus objetivos deja la lista mas corta que una pagina, pero el
+        // resto de la cola sigue ahi: el feed se vuelve a pedir desde el principio.
+        if (this.followingIds().size > 0) this.loadActivity();
+        else { this.activity.set([]); this.activityHasMore.set(false); }
         this.setPending(target.id, false);
       },
       error: (e) => {

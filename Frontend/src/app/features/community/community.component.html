@@ -88,17 +88,29 @@
         <ul class="activity">
           @for (item of activity(); track item.objective.id) {
             <li class="activity-item">
-              <a class="activity-owner" [routerLink]="['/profile', item.owner.id]">
-                @if (photoUrl(item.owner); as src) {
-                  <img [src]="src" alt="" class="avatar avatar-sm" />
-                } @else {
-                  <span class="material-icons-round avatar avatar-sm avatar-empty">account_circle</span>
-                }
-                <span class="person-name">{{ item.owner.name }}</span>
-              </a>
+              <div class="activity-top">
+                <a class="activity-owner" [routerLink]="['/profile', item.owner.id]">
+                  @if (photoUrl(item.owner); as src) {
+                    <img [src]="src" alt="" class="avatar avatar-sm" />
+                  } @else {
+                    <span class="material-icons-round avatar avatar-sm avatar-empty">account_circle</span>
+                  }
+                  <span class="person-name">{{ item.owner.name }}</span>
+                </a>
+                <span class="activity-date" [title]="feedDate(item) | date: 'd MMM y, HH:mm'">
+                  {{ cuando(item) ?? (feedDate(item) | date: 'd MMM y') }}
+                </span>
+              </div>
               <div class="activity-head">
                 <span class="activity-title">{{ item.objective.title }}</span>
-                <span [class]="'chip chip-' + item.objective.status">{{ statusLabel(item.objective.status) }}</span>
+                @if (item.objective.status === 'Completed') {
+                  <span class="chip chip-Completed">
+                    <span class="material-icons-round">emoji_events</span>
+                    Logrado
+                  </span>
+                } @else {
+                  <span [class]="'chip chip-' + item.objective.status">{{ statusLabel(item.objective.status) }}</span>
+                }
               </div>
               <div class="progress" role="progressbar" [attr.aria-valuenow]="item.objective.progressPercentage" aria-valuemin="0" aria-valuemax="100">
                 <div class="progress-fill" [style.width.%]="item.objective.progressPercentage"></div>
@@ -138,7 +150,7 @@
                       <p class="status">Cargando comentarios...</p>
                     } @else {
                       @if (comments().length === 0) {
-                        <p class="comments-empty">Sé el primero en felicitar a {{ item.owner.name }}.</p>
+                        <p class="comments-empty">{{ textoSinComentarios(item) }}</p>
                       }
                       @for (c of comments(); track c.id) {
                         <div class="comment">
@@ -185,6 +197,21 @@
             </li>
           }
         </ul>
+
+        @if (activityMoreError()) {
+          <p class="form-error">{{ activityMoreError() }}</p>
+        }
+
+        @if (activityHasMore()) {
+          <button
+            type="button"
+            class="btn-secondary load-more"
+            [disabled]="activityMoreLoading()"
+            (click)="loadMoreActivity()"
+          >
+            {{ activityMoreLoading() ? 'Cargando...' : 'Ver más' }}
+          </button>
+        }
       }
     </section>
   }
