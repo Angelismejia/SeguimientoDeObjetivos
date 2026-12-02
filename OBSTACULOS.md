@@ -258,10 +258,52 @@ su propia cola de detalles:
 
 ---
 
+## 7. Un feed ordenado por estado deja de ser un feed
+
+**El problema.** El feed de Comunidad ordenaba los objetivos de la gente que sigues
+poniendo primero los logrados y solo después por fecha, con un tope de 30. Suena
+razonable y está mal por tres lados a la vez:
+
+- Un logro de hace tres meses quedaba **fijo arriba para siempre**: el orden no
+  dependía de cuándo pasó algo, así que el feed casi no cambiaba al entrar.
+- El tope se gastaba en logros viejos, así que los objetivos **en marcha** de las
+  personas seguidas podían no aparecer **nunca**.
+- No había paginación ni "ver más": lo que no entraba en los 30 era invisible.
+
+**La solución.** Orden cronológico puro (`UpdatedAt ?? CreatedAt`, lo más reciente
+primero) y "Logrado" pasó a ser una insignia en la tarjeta en vez de un criterio de
+orden. Con eso el estado dejó de competir con la fecha. No hizo falta migración: dar
+un objetivo por terminado es un `PUT`, así que ya movía `UpdatedAt` y el logro sube
+al tope igual.
+
+**Lo que se aprendió:**
+
+1. **El orden y el cursor van juntos, en un solo lugar.** Están en
+   `FeedDeComunidad` como extensión de `IQueryable`, así que la *misma* expresión se
+   traduce a SQL contra Postgres y corre en memoria en los tests. La regla no está
+   copiada en dos lados, que es lo que pasó con la recurrencia de tareas (front y
+   backend).
+2. **El cursor tiene que ser el par (fecha, id).** Dos objetivos pueden compartir
+   fecha de actividad; sin el id para desempatar, entre una página y la siguiente uno
+   se repite o se salta.
+3. **Un cursor de instante que viaja por la URL se lee en UTC a la fuerza.** Son dos
+   razones distintas que apuntan al mismo lado: las columnas de instante son
+   `timestamptz` y Npgsql rechaza un `DateTime` que no sea `Utc`; y el JSON del
+   backend puede salir sin la `Z` final (el mismo problema que resolvió
+   `fecha.util.ts` en el front), así que el texto que el front devuelve tal cual lo
+   recibió hay que interpretarlo como UTC y no como hora local, que lo correría por
+   el desfase de la zona. Eso es `FeedDeComunidad.CursorUtc`.
+
+**De paso se cambió una decisión de producto.** Los likes y comentarios eran solo
+para objetivos logrados; ahora valen para cualquiera que siga vivo (lo cancelado
+sigue sin admitir nada). Felicitar algo terminado es simpático, pero el ánimo sirve
+justo cuando la persona va a mitad de camino. El texto de la alerta cambia según el
+caso.
+
+---
+
 ## Qué queda abierto
 
-- En modo oscuro, los gráficos de Chart.js que ya están en pantalla no cambian de
-  color al cambiar el tema: toman los colores nuevos la próxima vez que se dibujan.
 - Al cumplir un objetivo público se crea una alerta por cada seguidor, cada una con
   su propio guardado. Con pocos seguidores alcanza; con cientos conviene insertarlas
   todas juntas.
@@ -283,3 +325,14 @@ su propia cola de detalles:
 - **Límite de `/api/auth` por IP:** depende de que `UseForwardedHeaders` lea bien la
   IP real detrás del proxy de Azure. Si en producción todos los 429 parecen venir
   de la misma IP, eso es lo primero que hay que revisar.
+- **Zona horaria por usuario:** `UserSetting.TimeZone` guarda la zona del navegador
+  (la manda el front solo, al abrir la app) y decide el "hoy" de las insignias, la
+  racha compartida y los recordatorios. Sin zona guardada se usa `AppTimeZone`, como
+  antes. La migración `AgregarZonaHorariaDelUsuario` hay que aplicarla en Supabase
+  **antes** de desplegar: sin la columna, todo lo que lee `UserSettings` (tema,
+  insignias, rachas, recordatorios) da 500.
+- **Los tests del front no corren en Windows.** `npx ng test` falla con *"Vitest
+  failed to find the runner"* en los 9 specs, incluso tras un `npm ci` limpio: se
+  cae en el módulo virtual `angular:test-bed-init` que genera `@angular/build`, no
+  en los tests. En el CI (Ubuntu) pasan, así que por ahora el CI es el único lugar
+  donde se verifican; en local hay que probar las funciones puras a mano.
