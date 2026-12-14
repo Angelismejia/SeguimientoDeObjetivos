@@ -15,8 +15,12 @@ namespace SeguimientoDeObjetivos.Tests;
 
 // Likes y comentarios en Comunidad. Se arma el controller con los servicios
 // REALES y solo los repositorios falsos, asi se prueba la regla completa: quien
-// puede ver el objetivo (controller), que admita reacciones (servicio) y a quien
-// le llega la alerta.
+// puede ver el objetivo, que admita reacciones y a quien le llega la alerta.
+//
+// Las negativas se comprueban como ForbiddenException y no como ForbidResult
+// porque la regla de visibilidad se mudo del controller al servicio: el handler
+// la convierte en 403 (ver GlobalExceptionHandlerTests). Asi el test falla
+// tambien si alguien llama al servicio sin pasar por el controller.
 public class ComunidadLikesYComentariosTests
 {
     private const int Duenio = 1;
@@ -92,11 +96,20 @@ public class ComunidadLikesYComentariosTests
     {
         var e = new Escenario(Objetivo());
 
-        var respuesta = await e.Como(Extranio).Like(50);
+        await Assert.ThrowsAsync<ForbiddenException>(() => e.Como(Extranio).Like(50));
 
-        Assert.IsType<ForbidResult>(respuesta.Result);
         Assert.Empty(e.Social.Likes);
         Assert.Empty(e.Alertas.Creadas);
+    }
+
+    // Tampoco puede leer los comentarios de algo que no podria ver.
+    [Fact]
+    public async Task Quien_no_sigue_al_duenio_no_puede_leer_los_comentarios()
+    {
+        var e = new Escenario(Objetivo());
+        e.Social.AddComment(new ObjectiveComment { Id = 9, ObjectiveId = 50, UserId = Amigo, Content = "Hola" });
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => e.Como(Extranio).GetComments(50));
     }
 
     [Fact]
@@ -104,10 +117,21 @@ public class ComunidadLikesYComentariosTests
     {
         var e = new Escenario(Objetivo(privado: true));
 
-        var respuesta = await e.Como(Amigo).AddComment(50, new CreateObjectiveCommentDto { Content = "¡Bien!" });
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            e.Como(Amigo).AddComment(50, new CreateObjectiveCommentDto { Content = "¡Bien!" }));
 
-        Assert.IsType<ForbidResult>(respuesta.Result);
         Assert.Empty(e.Social.Comentarios);
+    }
+
+    // El dueño si entra a lo suyo aunque sea privado.
+    [Fact]
+    public async Task El_duenio_comenta_su_objetivo_privado()
+    {
+        var e = new Escenario(Objetivo(privado: true));
+
+        await e.Como(Duenio).AddComment(50, new CreateObjectiveCommentDto { Content = "Anotado" });
+
+        Assert.Single(e.Social.Comentarios);
     }
 
     // Antes solo se podia reaccionar a los logrados. El animo sirve justo cuando
@@ -186,7 +210,7 @@ public class ComunidadLikesYComentariosTests
         var e = new Escenario(Objetivo());
         e.Social.AddComment(new ObjectiveComment { Id = 7, ObjectiveId = 50, UserId = Amigo, Content = "Hola" });
 
-        Assert.IsType<ForbidResult>(await e.Como(Extranio).DeleteComment(7));
+        await Assert.ThrowsAsync<ForbiddenException>(() => e.Como(Extranio).DeleteComment(7));
         Assert.Single(e.Social.Comentarios);
 
         Assert.IsType<NoContentResult>(await e.Como(Duenio).DeleteComment(7));

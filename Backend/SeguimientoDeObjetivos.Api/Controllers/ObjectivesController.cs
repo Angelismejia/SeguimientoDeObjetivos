@@ -1,5 +1,4 @@
 using System.Linq;
-using System.Security.Claims;
 using Application.Common;
 using Application.DTOs.Objectives;
 using Application.Interfaces.Services;
@@ -11,7 +10,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class ObjectivesController : ControllerBase
+    public class ObjectivesController : ApiControllerBase
     {
         private readonly IObjectiveService _objectiveService;
         private readonly IFollowService _followService;
@@ -27,11 +26,13 @@ namespace Api.Controllers
             _socialService = socialService;
         }
 
-        private int RequesterId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
-        // La misma regla que GetById: lo tuyo siempre; lo de otro, solo si lo sigues
-        // y el objetivo no es privado. Likes y comentarios pasan por aca, asi que no
-        // se puede reaccionar a algo que no podrias ver.
+        // Lo tuyo siempre; lo de otro, solo si lo sigues y el objetivo no es privado.
+        //
+        // Queda para GET {id}, que devuelve el objetivo entero. Likes y comentarios
+        // ya NO preguntan aca: esa regla se mudo a ObjectiveSocialService, que la
+        // impone el mismo y lanza ForbiddenException. Comprobarla en los dos sitios
+        // costaba una consulta de seguidos de mas por peticion, y dejaba la
+        // privacidad dependiendo de que cada endpoint nuevo se acordara de pedirla.
         private async Task<bool> PuedeVerAsync(int requesterId, ObjectiveDto objective)
             => objective.UserId == requesterId
             || (!objective.IsPrivate && await _followService.IsFollowingAsync(requesterId, objective.UserId));
@@ -86,47 +87,21 @@ namespace Api.Controllers
             => await CambiarLike(id, false);
 
         private async Task<ActionResult<ObjectiveSocialDto>> CambiarLike(int id, bool liked)
-        {
-            var requesterId = RequesterId;
-            var objective = await _objectiveService.GetByIdAsync(id);
-            if (!await PuedeVerAsync(requesterId, objective)) return Forbid();
-
-            return Ok(await _socialService.SetLikeAsync(requesterId, id, liked));
-        }
+            => Ok(await _socialService.SetLikeAsync(RequesterId, id, liked));
 
         [HttpGet("{id}/comments")]
         public async Task<ActionResult<IEnumerable<ObjectiveCommentDto>>> GetComments(int id)
-        {
-            var objective = await _objectiveService.GetByIdAsync(id);
-            if (!await PuedeVerAsync(RequesterId, objective)) return Forbid();
-
-            return Ok(await _socialService.GetCommentsAsync(id));
-        }
+            => Ok(await _socialService.GetCommentsAsync(RequesterId, id));
 
         [HttpPost("{id}/comments")]
         public async Task<ActionResult<ObjectiveCommentDto>> AddComment(int id, CreateObjectiveCommentDto dto)
-        {
-            var requesterId = RequesterId;
-            var objective = await _objectiveService.GetByIdAsync(id);
-            if (!await PuedeVerAsync(requesterId, objective)) return Forbid();
+            => Ok(await _socialService.AddCommentAsync(RequesterId, id, dto));
 
-            return Ok(await _socialService.AddCommentAsync(requesterId, id, dto));
-        }
-
-        // Un comentario lo puede borrar quien lo escribio o el dueño del objetivo
-        // (es su logro: puede limpiar lo que no quiere que se vea ahi).
+        // Quien lo escribio o el dueño del objetivo; lo decide el servicio.
         [HttpDelete("comments/{commentId}")]
         public async Task<IActionResult> DeleteComment(int commentId)
         {
-            var requesterId = RequesterId;
-            var comment = await _socialService.GetCommentAsync(commentId);
-            if (comment.UserId != requesterId)
-            {
-                var objective = await _objectiveService.GetByIdAsync(comment.ObjectiveId);
-                if (objective.UserId != requesterId) return Forbid();
-            }
-
-            await _socialService.DeleteCommentAsync(commentId);
+            await _socialService.DeleteCommentAsync(RequesterId, commentId);
             return NoContent();
         }
 

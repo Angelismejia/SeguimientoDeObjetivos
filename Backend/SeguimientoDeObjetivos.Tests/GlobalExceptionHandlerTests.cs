@@ -52,6 +52,18 @@ public class GlobalExceptionHandlerTests
         Assert.Equal(StatusCodes.Status404NotFound, status);
     }
 
+    // 403 y no 400: el recurso existe y la peticion esta bien, lo que pasa es que
+    // no le toca a quien pregunta. Es lo que permite que la regla de visibilidad
+    // viva en el servicio en vez de en cada controller.
+    [Fact]
+    public async Task Lo_que_no_te_toca_da_403_y_no_400()
+    {
+        var (status, body) = await Manejar(new ForbiddenException("No tienes acceso a este objetivo."));
+
+        Assert.Equal(StatusCodes.Status403Forbidden, status);
+        Assert.Equal("No tienes acceso a este objetivo.", Detail(body));
+    }
+
     // El caso concreto que se vio en produccion.
     [Fact]
     public async Task El_error_transitorio_de_EF_no_se_confunde_con_un_error_del_usuario()

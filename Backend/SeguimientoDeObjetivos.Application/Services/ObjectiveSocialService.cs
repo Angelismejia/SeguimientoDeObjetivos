@@ -100,7 +100,7 @@ namespace Application.Services
         // asi un doble click no le muestra nada raro al usuario.
         public async Task<ObjectiveSocialDto> SetLikeAsync(int requesterId, int objectiveId, bool liked)
         {
-            var objective = await ObjetivoQueAdmiteReaccionesAsync(objectiveId);
+            var objective = await ObjetivoQueAdmiteReaccionesAsync(objectiveId, requesterId);
             var existente = await _socialRepository.GetLikeAsync(objectiveId, requesterId);
 
             if (liked && existente is null)
@@ -126,17 +126,11 @@ namespace Application.Services
             return (await GetSummariesAsync(requesterId, new[] { objectiveId })).Single();
         }
 
-        public async Task<IEnumerable<ObjectiveCommentDto>> GetCommentsAsync(int objectiveId)
+        public async Task<IEnumerable<ObjectiveCommentDto>> GetCommentsAsync(int requesterId, int objectiveId)
         {
+            await ObjetivoVisibleAsync(objectiveId, requesterId);
             var comentarios = await _socialRepository.GetCommentsAsync(objectiveId);
             return comentarios.Select(ToDto);
-        }
-
-        public async Task<ObjectiveCommentDto> GetCommentAsync(int commentId)
-        {
-            var comentario = await _socialRepository.GetCommentAsync(commentId);
-            if (comentario is null) throw new NotFoundException("ObjectiveComment", commentId);
-            return ToDto(comentario);
         }
 
         public async Task<ObjectiveCommentDto> AddCommentAsync(int requesterId, int objectiveId, CreateObjectiveCommentDto dto)
@@ -145,7 +139,7 @@ namespace Application.Services
             if (contenido.Length == 0)
                 throw new BusinessRuleException("El comentario no puede estar vacío.");
 
-            var objective = await ObjetivoQueAdmiteReaccionesAsync(objectiveId);
+            var objective = await ObjetivoQueAdmiteReaccionesAsync(objectiveId, requesterId);
             var autor = await _userRepository.GetByIdAsync(requesterId);
             if (autor is null) throw new NotFoundException("User", requesterId);
 
@@ -172,10 +166,21 @@ namespace Application.Services
             return ToDto(comentario);
         }
 
-        public async Task DeleteCommentAsync(int commentId)
+        // Lo puede borrar quien lo escribio o el dueño del objetivo (es su logro:
+        // puede limpiar lo que no quiere que se vea ahi).
+        public async Task DeleteCommentAsync(int requesterId, int commentId)
         {
             var comentario = await _socialRepository.GetCommentAsync(commentId);
             if (comentario is null) throw new NotFoundException("ObjectiveComment", commentId);
+
+            if (comentario.UserId != requesterId)
+            {
+                var objetivo = await _objectiveRepository.GetByIdAsync(comentario.ObjectiveId);
+                if (objetivo is null) throw new NotFoundException("Objective", comentario.ObjectiveId);
+                if (objetivo.UserId != requesterId)
+                    throw new ForbiddenException("Solo puedes borrar tus comentarios o los que están en tus objetivos.");
+            }
+
             _socialRepository.RemoveComment(comentario);
             await _unitOfWork.SaveChangesAsync();
         }
@@ -186,14 +191,34 @@ namespace Application.Services
         public Task<IEnumerable<int>> GetLikedObjectiveIdsAsync(int userId)
             => _socialRepository.GetLikedObjectiveIdsAsync(userId);
 
+        // Quien puede VER un objetivo: lo tuyo siempre; lo de otro, solo si lo
+        // sigues y el objetivo no es privado. La misma regla que GET api/objectives.
+        //
+        // Vive aca y no en el controller a proposito. Antes el controller la
+        // comprobaba y el servicio aceptaba cualquier objectiveId que le pasaran:
+        // funcionaba, pero la privacidad dependia de que CADA endpoint se acordara
+        // de preguntar. Ahora no se puede llamar a este servicio sin pasar por ella.
+        private async Task<Objective> ObjetivoVisibleAsync(int objectiveId, int requesterId)
+        {
+            var objective = await _objectiveRepository.GetByIdAsync(objectiveId);
+            if (objective is null) throw new NotFoundException("Objective", objectiveId);
+
+            if (objective.UserId == requesterId) return objective;
+
+            var loSigue = await _followRepository.GetAsync(requesterId, objective.UserId) is not null;
+            if (objective.IsPrivate || !loSigue)
+                throw new ForbiddenException("No tienes acceso a este objetivo.");
+
+            return objective;
+        }
+
         // Se puede reaccionar a cualquier objetivo que siga vivo, no solo a los
         // logrados: felicitar algo ya terminado es simpatico, pero el animo sirve
         // justo cuando la persona va a mitad de camino. Un objetivo cancelado no
         // admite nada: no hay nada que celebrar ni que alentar ahi.
-        private async Task<Objective> ObjetivoQueAdmiteReaccionesAsync(int objectiveId)
+        private async Task<Objective> ObjetivoQueAdmiteReaccionesAsync(int objectiveId, int requesterId)
         {
-            var objective = await _objectiveRepository.GetByIdAsync(objectiveId);
-            if (objective is null) throw new NotFoundException("Objective", objectiveId);
+            var objective = await ObjetivoVisibleAsync(objectiveId, requesterId);
             if (objective.Status == ObjectiveStatus.Cancelled)
                 throw new BusinessRuleException("No se puede reaccionar a un objetivo cancelado.");
             return objective;

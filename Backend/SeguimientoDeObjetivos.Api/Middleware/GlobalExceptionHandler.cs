@@ -30,6 +30,21 @@ namespace Api.Middleware
                 return true;
             }
 
+            // 403, no 400: el recurso existe y la peticion esta bien formada, lo que
+            // falla es que no le toca a quien pregunta. El mensaje tambien esta
+            // escrito para leerse, asi que viaja igual que el de una regla.
+            if (exception is ForbiddenException forbidden)
+            {
+                httpContext.Response.StatusCode = StatusCodes.Status403Forbidden;
+                await httpContext.Response.WriteAsJsonAsync(new ProblemDetails
+                {
+                    Status = StatusCodes.Status403Forbidden,
+                    Title = "Forbidden",
+                    Detail = forbidden.Message
+                }, cancellationToken);
+                return true;
+            }
+
             // Solo el mensaje de una regla de negocio se le devuelve al cliente:
             // esta escrito para que lo lea una persona. Antes esta rama atrapaba
             // cualquier InvalidOperationException, y como EF Core lanza una
