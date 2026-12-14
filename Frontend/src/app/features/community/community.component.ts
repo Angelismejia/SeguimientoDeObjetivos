@@ -19,8 +19,14 @@ import { fechaDelBackend, tiempoRelativo } from '../../core/utils/fecha.util';
 /** Cuantas personas se muestran: sin buscar, una muestra; buscando, los primeros resultados. */
 const PERSONAS_POR_PAGINA = 30;
 
-/** Cuantos objetivos trae cada pagina del feed. El resto llega con "Ver más". */
+/** Cuantos objetivos se MUESTRAN por pagina del feed. El resto llega con "Ver más". */
 const OBJETIVOS_POR_PAGINA = 20;
+
+/**
+ * Lo que se le PIDE al backend: uno mas de los que se muestran. Ese item de mas
+ * no se pinta nunca, solo sirve de centinela: si llego, es que queda cola.
+ */
+const OBJETIVOS_PEDIDOS = OBJETIVOS_POR_PAGINA + 1;
 
 const STATUS_LABEL: Record<ObjectiveStatus, string> = {
   Pending: 'Pendiente',
@@ -58,8 +64,9 @@ export class CommunityComponent implements OnInit {
   // y los logrados se clavaban arriba, tapando todo lo que pasaba despues.
   activity = signal<CommunityFeedItem[]>([]);
   activityLoading = signal(false);
-  // Se pide una pagina mas larga de la que se muestra para saber si hay mas:
-  // si el backend devolvio la pagina llena, es que queda cola.
+  // Hay mas cuando llego el item centinela (ver OBJETIVOS_PEDIDOS). Antes esto
+  // se deducia de `items.length === OBJETIVOS_POR_PAGINA`, y con una pagina
+  // justa y nada detras salia un "Ver más" que al pulsarlo no traia nada.
   activityHasMore = signal(false);
   activityMoreLoading = signal(false);
   activityMoreError = signal('');
@@ -146,11 +153,12 @@ export class CommunityComponent implements OnInit {
     }
     this.activityLoading.set(true);
     this.activityMoreError.set('');
-    this.objectiveService.getFeed(OBJETIVOS_POR_PAGINA).subscribe({
-      next: items => {
+    this.objectiveService.getFeed(OBJETIVOS_PEDIDOS).subscribe({
+      next: recibidos => {
+        const items = recibidos.slice(0, OBJETIVOS_POR_PAGINA);
         this.activity.set(items);
         this.socialById.set(new Map(items.map(i => [i.objective.id, i.social] as [number, ObjectiveSocial])));
-        this.activityHasMore.set(items.length === OBJETIVOS_POR_PAGINA);
+        this.activityHasMore.set(recibidos.length > OBJETIVOS_POR_PAGINA);
         this.activityLoading.set(false);
       },
       error: () => {
@@ -170,11 +178,18 @@ export class CommunityComponent implements OnInit {
     this.activityMoreLoading.set(true);
     this.activityMoreError.set('');
     this.objectiveService
-      .getFeed(OBJETIVOS_POR_PAGINA, { date: ultimo.feedDate, id: ultimo.objective.id })
+      .getFeed(OBJETIVOS_PEDIDOS, { date: ultimo.feedDate, id: ultimo.objective.id })
       .subscribe({
-        next: items => {
+        next: recibidos => {
+          const items = recibidos.slice(0, OBJETIVOS_POR_PAGINA);
           // Si una persona publico algo entre una pagina y la otra, el cursor
           // evita que algo se repita; por si acaso se filtra por id igual.
+          //
+          // Este filtro ya no puede dejar el boton colgado: el backend solo
+          // devuelve lo que esta ESTRICTAMENTE debajo del cursor, asi que un
+          // repetido tendria que haber estado arriba, y entonces no habria
+          // llegado. Si no llega nada, tampoco llega el centinela y el boton
+          // desaparece solo.
           const vistos = new Set(this.activity().map(i => i.objective.id));
           const nuevos = items.filter(i => !vistos.has(i.objective.id));
 
@@ -183,7 +198,7 @@ export class CommunityComponent implements OnInit {
           for (const i of nuevos) social.set(i.objective.id, i.social);
           this.socialById.set(social);
 
-          this.activityHasMore.set(items.length === OBJETIVOS_POR_PAGINA);
+          this.activityHasMore.set(recibidos.length > OBJETIVOS_POR_PAGINA);
           this.activityMoreLoading.set(false);
         },
         error: (e) => {
