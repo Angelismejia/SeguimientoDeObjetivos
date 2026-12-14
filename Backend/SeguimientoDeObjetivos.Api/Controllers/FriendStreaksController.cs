@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Application.DTOs.FriendStreaks;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +8,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class FriendStreaksController : ControllerBase
+    public class FriendStreaksController : ApiControllerBase
     {
         private readonly IFriendStreakService _friendStreakService;
 
@@ -17,8 +16,6 @@ namespace Api.Controllers
         {
             _friendStreakService = friendStreakService;
         }
-
-        private int RequesterId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         // Todos toman la identidad del token. Antes llegaba por query, asi que se
         // podian ver las invitaciones de cualquiera, invitar haciendose pasar por

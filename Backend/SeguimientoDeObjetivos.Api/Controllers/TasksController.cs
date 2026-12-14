@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Application.DTOs.Tasks;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +8,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class TasksController : ControllerBase
+    public class TasksController : ApiControllerBase
     {
         private readonly ITaskService _taskService;
         private readonly IObjectiveService _objectiveService;
@@ -21,8 +20,6 @@ namespace Api.Controllers
             _objectiveService = objectiveService;
             _followService = followService;
         }
-
-        private int RequesterId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         [HttpGet]
         public async Task<ActionResult<IEnumerable<TaskDto>>> GetByUser([FromQuery] int userId)

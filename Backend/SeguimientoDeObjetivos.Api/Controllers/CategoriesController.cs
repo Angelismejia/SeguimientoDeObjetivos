@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Application.DTOs.Categories;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +8,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class CategoriesController : ControllerBase
+    public class CategoriesController : ApiControllerBase
     {
         private readonly ICategoryService _categoryService;
 
@@ -17,8 +16,6 @@ namespace Api.Controllers
         {
             _categoryService = categoryService;
         }
-
-        private int RequesterId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         [HttpGet]
         public async Task<ActionResult<IEnumerable<CategoryDto>>> GetByUser([FromQuery] int userId)

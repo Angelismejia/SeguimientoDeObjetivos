@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Application.DTOs.Messages;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +8,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class MessagesController : ControllerBase
+    public class MessagesController : ApiControllerBase
     {
         private readonly IMessageService _messageService;
 
@@ -25,7 +24,7 @@ namespace Api.Controllers
             [FromQuery] int userAId, [FromQuery] int userBId,
             [FromQuery] int? limit = null, [FromQuery] int? beforeId = null)
         {
-            var requesterId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var requesterId = RequesterId;
             if (requesterId != userAId && requesterId != userBId)
                 return Forbid();
 
@@ -40,14 +39,14 @@ namespace Api.Controllers
         [HttpGet("unread-senders")]
         public async Task<ActionResult<IEnumerable<int>>> GetUnreadSenders()
         {
-            var requesterId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var requesterId = RequesterId;
             return Ok(await _messageService.GetUnreadSenderIdsAsync(requesterId));
         }
 
         [HttpPut("read/{senderId}")]
         public async Task<IActionResult> MarkAsRead(int senderId)
         {
-            var requesterId = int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
+            var requesterId = RequesterId;
             await _messageService.MarkAsReadAsync(requesterId, senderId);
             return NoContent();
         }

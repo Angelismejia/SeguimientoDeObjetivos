@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Application.DTOs.Notifications;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +8,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class NotificationsController : ControllerBase
+    public class NotificationsController : ApiControllerBase
     {
         private readonly INotificationService _notificationService;
 
@@ -17,8 +16,6 @@ namespace Api.Controllers
         {
             _notificationService = notificationService;
         }
-
-        private int RequesterId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         // Las alertas son privadas: dicen a quien sigues, que objetivos cumpliste y
         // cuando. Este controller repetia el agujero que tuvo el diario: el userId

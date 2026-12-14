@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Application.DTOs.DiaryEntries;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -11,7 +10,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class DiaryEntriesController : ControllerBase
+    public class DiaryEntriesController : ApiControllerBase
     {
         private readonly IDiaryEntryService _diaryEntryService;
 
@@ -19,8 +18,6 @@ namespace Api.Controllers
         {
             _diaryEntryService = diaryEntryService;
         }
-
-        private int RequesterId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         [HttpGet]
         // Sin limit devuelve todo, como antes. Con limit, las entradas anteriores

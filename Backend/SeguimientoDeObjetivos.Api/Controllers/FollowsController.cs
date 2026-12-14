@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Application.DTOs.Follows;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +8,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class FollowsController : ControllerBase
+    public class FollowsController : ApiControllerBase
     {
         private readonly IFollowService _followService;
 
@@ -17,8 +16,6 @@ namespace Api.Controllers
         {
             _followService = followService;
         }
-
-        private int RequesterId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         [HttpGet("followers")]
         public async Task<ActionResult<IEnumerable<UserSummaryDto>>> GetFollowers([FromQuery] int userId)
