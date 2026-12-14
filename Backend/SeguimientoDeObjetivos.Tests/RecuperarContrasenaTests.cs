@@ -144,11 +144,9 @@ internal sealed class UnUsuario : IUserRepository
     public Task<User?> GetByEmailAsync(string email) => Task.FromResult(email == _user.Email ? _user : null);
     public Task<User> UpdateAsync(User user) => Task.FromResult(user);
 
-    public Task<IEnumerable<User>> GetAllAsync() => throw new NotSupportedException();
     public Task<IEnumerable<User>> SearchActiveAsync(string? query, int limit) => throw new NotSupportedException();
     public Task<User?> GetByUsernameAsync(string username) => throw new NotSupportedException();
     public void Add(User user) => throw new NotSupportedException();
-    public Task<User> CreateAsync(User user) => throw new NotSupportedException();
     public Task<bool> DeleteAsync(int id) => throw new NotSupportedException();
     public Task<bool> ExistsAsync(int id) => throw new NotSupportedException();
 }

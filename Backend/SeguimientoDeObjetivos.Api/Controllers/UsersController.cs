@@ -1,4 +1,3 @@
-using System.Security.Claims;
 using Application.DTOs.Users;
 using Application.Interfaces.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,7 +8,7 @@ namespace Api.Controllers
     [Authorize]
     [ApiController]
     [Route("api/[controller]")]
-    public class UsersController : ControllerBase
+    public class UsersController : ApiControllerBase
     {
         private readonly IUserService _userService;
         private readonly IUserDataExportService _dataExportService;
@@ -31,8 +30,6 @@ namespace Api.Controllers
             _env = env;
         }
 
-        private int RequesterId => int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
-
         // El email es dato privado: solo se devuelve completo cuando el que pregunta
         // es el dueño del perfil. Para perfiles de otros usuarios (busqueda, seguidores,
         // chat) se oculta, igual que ya se hace con los objetivos privados.
@@ -41,15 +38,18 @@ namespace Api.Controllers
             if (dto.Id != requesterId) dto.Email = string.Empty;
         }
 
-        // Sin parametros devuelve todos, como siempre. Con query y/o limit busca en
-        // el servidor (solo cuentas activas, ordenadas por nombre, maximo 100).
+        // Busca en el servidor: solo cuentas activas, ordenadas por nombre, con tope.
+        //
+        // Sin parametros esto devolvia la tabla ENTERA de usuarios, sin tope ni
+        // filtro de activas, y nadie la llamaba asi: el front dejo de pedir "todos
+        // y filtro en el navegador" cuando se agrego la busqueda del servidor. Era
+        // una descarga que crecia sin techo y enumeraba a todo el padron, asi que
+        // la rama se fue; sin query se buscan los primeros `limit` igual.
         [HttpGet]
-        public async Task<ActionResult<IEnumerable<UserDto>>> GetAll([FromQuery] string? query = null, [FromQuery] int? limit = null)
+        public async Task<ActionResult<IEnumerable<UserDto>>> Search([FromQuery] string? query = null, [FromQuery] int? limit = null)
         {
             var requesterId = RequesterId;
-            var users = query is null && limit is null
-                ? await _userService.GetAllAsync()
-                : await _userService.SearchAsync(query, limit ?? 20);
+            var users = await _userService.SearchAsync(query, limit ?? 20);
             foreach (var u in users) RedactEmailIfNotSelf(u, requesterId);
             return Ok(users);
         }
@@ -70,12 +70,13 @@ namespace Api.Controllers
             return Ok(user);
         }
 
-        [HttpPost]
-        public async Task<ActionResult<UserDto>> Create(CreateUserDto dto)
-        {
-            var created = await _userService.CreateAsync(dto);
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
-        }
+        // Habia tambien un POST aca que creaba cuentas por su cuenta, en paralelo a
+        // POST api/auth/register. Era la peor de las dos: no comprobaba que el
+        // usuario ni el correo estuvieran libres (eso solo vive en
+        // AuthService.RegisterAsync), asi que un email repetido chocaba contra el
+        // indice unico y salia 500 en vez del 400 con mensaje; no creaba las
+        // categorias por defecto; y no pasaba por el limite de intentos de
+        // [EnableRateLimiting("auth")]. El front nunca lo uso.
 
         [HttpPut("{id}")]
         public async Task<ActionResult<UserDto>> Update(int id, UpdateUserDto dto)

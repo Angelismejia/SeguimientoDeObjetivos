@@ -23,9 +23,6 @@ namespace Infrastructure.Repositories
         public async Task<User?> GetByEmailAsync(string email)
             => await _context.Users.FirstOrDefaultAsync(u => u.Email == email);
 
-        public async Task<IEnumerable<User>> GetAllAsync()
-            => await _context.Users.ToListAsync();
-
         // Las cuentas desactivadas no aparecen: no tiene sentido ofrecer seguir a
         // alguien que ya no usa la app. ILIKE es el "contiene" sin distinguir
         // mayusculas de PostgreSQL; % y _ se escapan para que se busquen literales.

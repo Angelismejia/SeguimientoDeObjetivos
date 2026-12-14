@@ -10,10 +10,6 @@ export class UserService {
 
   constructor(private http: HttpClient) {}
 
-  getAll(): Observable<User[]> {
-    return this.http.get<User[]>(this.url);
-  }
-
   /** Busca en el servidor (solo cuentas activas, ordenadas por nombre). */
   search(query: string, limit = 20): Observable<User[]> {
     const params = new HttpParams().set('query', query).set('limit', limit);

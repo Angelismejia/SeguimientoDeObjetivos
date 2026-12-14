@@ -34,12 +34,6 @@ namespace Application.Services
             _unitOfWork = unitOfWork;
         }
 
-        public async Task<IEnumerable<UserDto>> GetAllAsync()
-        {
-            var users = await _userRepository.GetAllAsync();
-            return users.Select(ToDto);
-        }
-
         // Para buscar personas en Comunidad y en "Agregar amigo". Antes el front
         // pedia GET /api/users (TODOS los usuarios) y filtraba en el navegador:
         // con muchos usuarios eso es una descarga enorme para mostrar 20.
@@ -61,23 +55,6 @@ namespace Application.Services
             var user = await _userRepository.GetByUsernameAsync(username);
             if (user is null) throw new NotFoundException("User", username);
             return ToDto(user);
-        }
-
-        public async Task<UserDto> CreateAsync(CreateUserDto dto)
-        {
-            var passwordHash = BCrypt.Net.BCrypt.HashPassword(dto.Password);
-            var user = new User
-            {
-                Username = dto.Username,
-                Name = dto.Name,
-                Email = dto.Email,
-                PasswordHash = passwordHash,
-                IsActive = true
-            };
-
-            var created = await _userRepository.CreateAsync(user);
-            await _unitOfWork.SaveChangesAsync();
-            return ToDto(created);
         }
 
         public async Task<UserDto> UpdateAsync(int id, UpdateUserDto dto)
