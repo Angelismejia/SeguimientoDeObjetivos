@@ -5,7 +5,8 @@ namespace Application.Interfaces.Repositories
     public interface IObjectiveSocialRepository
     {
         Task<ObjectiveLike?> GetLikeAsync(int objectiveId, int userId);
-        Task<IEnumerable<ObjectiveLike>> GetLikesAsync(IEnumerable<int> objectiveIds);
+        Task<Dictionary<int, int>> CountLikesAsync(IEnumerable<int> objectiveIds);
+        Task<HashSet<int>> GetLikedByUserAsync(IEnumerable<int> objectiveIds, int userId);
         void AddLike(ObjectiveLike like);
         void RemoveLike(ObjectiveLike like);
 

@@ -246,8 +246,18 @@ internal sealed class SocialRepoEnMemoria : IObjectiveSocialRepository
 
     public Task<ObjectiveLike?> GetLikeAsync(int objectiveId, int userId) =>
         Task.FromResult(Likes.FirstOrDefault(l => l.ObjectiveId == objectiveId && l.UserId == userId));
-    public Task<IEnumerable<ObjectiveLike>> GetLikesAsync(IEnumerable<int> ids) =>
-        Task.FromResult<IEnumerable<ObjectiveLike>>(Likes.Where(l => ids.Contains(l.ObjectiveId)).ToList());
+    public Task<Dictionary<int, int>> CountLikesAsync(IEnumerable<int> objectiveIds)
+    {
+        var ids = objectiveIds.ToList();
+        return Task.FromResult(Likes.Where(l => ids.Contains(l.ObjectiveId))
+            .GroupBy(l => l.ObjectiveId).ToDictionary(g => g.Key, g => g.Count()));
+    }
+    public Task<HashSet<int>> GetLikedByUserAsync(IEnumerable<int> objectiveIds, int userId)
+    {
+        var ids = objectiveIds.ToList();
+        return Task.FromResult(Likes.Where(l => ids.Contains(l.ObjectiveId) && l.UserId == userId)
+            .Select(l => l.ObjectiveId).ToHashSet());
+    }
     public void AddLike(ObjectiveLike like) => Likes.Add(like);
     public void RemoveLike(ObjectiveLike like) => Likes.Remove(like);
 

@@ -79,14 +79,19 @@ namespace Application.Services
             var ids = objectiveIds.Distinct().ToList();
             if (ids.Count == 0) return Enumerable.Empty<ObjectiveSocialDto>();
 
-            var likes = (await _socialRepository.GetLikesAsync(ids)).ToList();
+            // Tres consultas que devuelven numeros e ids, no filas. Antes se traian
+            // TODOS los likes de la pagina y despues, por cada objetivo, se recorria
+            // la lista entera dos veces (Count + Any): O(n*m) en memoria para algo
+            // que la base resuelve con un GROUP BY.
+            var likes = await _socialRepository.CountLikesAsync(ids);
+            var mios = await _socialRepository.GetLikedByUserAsync(ids, requesterId);
             var comentarios = await _socialRepository.CountCommentsAsync(ids);
 
             return ids.Select(id => new ObjectiveSocialDto
             {
                 ObjectiveId = id,
-                LikeCount = likes.Count(l => l.ObjectiveId == id),
-                LikedByMe = likes.Any(l => l.ObjectiveId == id && l.UserId == requesterId),
+                LikeCount = likes.TryGetValue(id, out var cuantos) ? cuantos : 0,
+                LikedByMe = mios.Contains(id),
                 CommentCount = comentarios.TryGetValue(id, out var n) ? n : 0
             }).ToList();
         }

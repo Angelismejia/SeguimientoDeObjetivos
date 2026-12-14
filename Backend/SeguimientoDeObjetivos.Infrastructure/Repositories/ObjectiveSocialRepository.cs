@@ -18,12 +18,29 @@ namespace Infrastructure.Repositories
             => await _context.ObjectiveLikes
                 .FirstOrDefaultAsync(l => l.ObjectiveId == objectiveId && l.UserId == userId);
 
-        public async Task<IEnumerable<ObjectiveLike>> GetLikesAsync(IEnumerable<int> objectiveIds)
+        // Cuantos likes tiene cada objetivo, contados POR LA BASE, igual que
+        // CountCommentsAsync. Antes esto devolvia una fila por cada like de la
+        // pagina y el servicio las contaba en memoria: un objetivo con 500 likes
+        // eran 500 filas viajando para pintar un numero.
+        public async Task<Dictionary<int, int>> CountLikesAsync(IEnumerable<int> objectiveIds)
         {
             var ids = objectiveIds.ToList();
             return await _context.ObjectiveLikes
                 .Where(l => ids.Contains(l.ObjectiveId))
+                .GroupBy(l => l.ObjectiveId)
+                .Select(g => new { g.Key, Cantidad = g.Count() })
+                .ToDictionaryAsync(x => x.Key, x => x.Cantidad);
+        }
+
+        // Cuales de estos objetivos le gustan a una persona: solo los ids.
+        public async Task<HashSet<int>> GetLikedByUserAsync(IEnumerable<int> objectiveIds, int userId)
+        {
+            var ids = objectiveIds.ToList();
+            var mios = await _context.ObjectiveLikes
+                .Where(l => ids.Contains(l.ObjectiveId) && l.UserId == userId)
+                .Select(l => l.ObjectiveId)
                 .ToListAsync();
+            return mios.ToHashSet();
         }
 
         public void AddLike(ObjectiveLike like) => _context.ObjectiveLikes.Add(like);
