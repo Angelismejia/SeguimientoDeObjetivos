@@ -1,4 +1,4 @@
-using Api;
+﻿using Api;
 using Api.Hubs;
 using Api.Middleware;
 using Application;
@@ -9,6 +9,7 @@ using Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
@@ -29,6 +30,11 @@ var jwtSecret = builder.Configuration["Jwt:Secret"]
 // UTF8, igual que AuthService al firmar: con ASCII, un secreto con caracteres
 // no ASCII se convertia en "?" de un lado y no del otro, y ningun token validaba.
 var key = Encoding.UTF8.GetBytes(jwtSecret);
+
+// Cuanto se da por buena una comprobacion de sesion ya hecha (ver OnTokenValidated).
+// Segundos, no minutos: es el retraso maximo con el que un cierre de sesion por
+// cambio de contraseña alcanza a los tokens que ya estaban circulando.
+var ventanaDeSesion = TimeSpan.FromSeconds(30);
 
 builder.Services
     .AddAuthentication(options =>
@@ -72,9 +78,20 @@ builder.Services
             // (el sello no coincide). Tambien caen los tokens viejos que no traen
             // sello: eso obliga a todos a iniciar sesion una vez tras este deploy.
             //
-            // Cuesta una consulta por clave primaria por peticion. En SignalR se
-            // valida al conectar, asi que un chat ya abierto sigue vivo hasta que
-            // se reconecte.
+            // En SignalR se valida al conectar, asi que un chat ya abierto sigue
+            // vivo hasta que se reconecte.
+            //
+            // El resultado se guarda EN MEMORIA unos segundos porque si no costaba
+            // una consulta por peticion, y las pantallas piden varias cosas a la
+            // vez: abrir Comunidad dispara cinco (personas, seguidos, seguidores,
+            // feed, comentarios), o sea cinco SELECT de mas sobre un Postgres que
+            // encima puede estar despertando del auto-pause.
+            //
+            // La clave incluye el sello, asi que cambiar la contraseña no espera a
+            // que el cache venza: el sello nuevo es otra clave, y la entrada vieja
+            // ya no la consulta nadie. Lo que si queda abierto es una ventana de
+            // ventanaDeSesion para los tokens que ya estaban dentro con el sello
+            // viejo. Por eso son segundos y no minutos.
             OnTokenValidated = async context =>
             {
                 var id = context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
@@ -85,9 +102,18 @@ builder.Services
                     return;
                 }
 
-                var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
-                var user = await users.GetByIdAsync(userId);
-                if (!SelloDeSesion.SigueVigente(user, sello))
+                var cache = context.HttpContext.RequestServices.GetRequiredService<IMemoryCache>();
+                var clave = $"sesion:{userId}:{sello}";
+
+                if (!cache.TryGetValue(clave, out bool vigente))
+                {
+                    var users = context.HttpContext.RequestServices.GetRequiredService<IUserRepository>();
+                    var user = await users.GetByIdAsync(userId);
+                    vigente = SelloDeSesion.SigueVigente(user, sello);
+                    cache.Set(clave, vigente, ventanaDeSesion);
+                }
+
+                if (!vigente)
                     context.Fail("La sesion ya no es valida.");
             }
         };
@@ -159,6 +185,10 @@ builder.Services.AddControllers()
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSignalR();
+
+// Para OnTokenValidated: se guarda unos segundos si la sesion sigue viva, en vez
+// de preguntarselo a la base en cada peticion.
+builder.Services.AddMemoryCache();
 
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 builder.Services.AddProblemDetails();
