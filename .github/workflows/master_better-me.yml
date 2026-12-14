@@ -49,13 +49,46 @@ jobs:
         run: dotnet build Backend/SeguimientoDeObjetivos.sln --configuration Release
 
       - name: Correr tests del backend
-        run: dotnet test Backend/SeguimientoDeObjetivos.sln --configuration Release --no-build
+        run: dotnet test Backend/SeguimientoDeObjetivos.sln --configuration Release --no-build --logger "trx;LogFileName=backend.trx" --results-directory TestResults
 
       # Con `npx vitest run` faltaba el entorno de pruebas de Angular y los specs
       # que usan TestBed fallaban con "describe is not defined".
       - name: Correr tests del frontend
-        run: npx ng test --watch=false
+        # pipefail es obligatorio: sin el, `| tee` devuelve el codigo de salida
+        # de tee (siempre 0) y un test roto dejaria de frenar el deploy.
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p ../TestResults
+          npx ng test --watch=false 2>&1 | tee ../TestResults/frontend.log
         working-directory: Frontend
+
+      # El numero de tests del README se quedaba viejo cada vez que se anadia
+      # uno, asi que lo mantiene el CI. Aqui solo se LEE el conteo y se pasa como
+      # artefacto; quien reescribe el README es el job `actualizar-readme`.
+      #
+      # Estan separados a proposito: este job ejecuta `npm ci` y con el el codigo
+      # de todas las dependencias, y no debe tener a mano un token que pueda
+      # empujar a master.
+      - name: Leer el conteo de tests
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # El .trx trae el total en <Counters total="N" ... />.
+          backend=$(grep -o 'total="[0-9]*"' TestResults/backend.trx | head -1 | grep -oE '[0-9]+' || true)
+
+          # Vitest imprime "Tests  70 passed (70)". Se le quitan los colores ANSI,
+          # que si aparecen; "Test Files" no colisiona porque no empieza por "Tests".
+          frontend=$(sed 's/\x1b\[[0-9;]*m//g' TestResults/frontend.log | grep -oE 'Tests +[0-9]+ passed' | tail -1 | grep -oE '[0-9]+' || true)
+
+          printf 'backend=%s\nfrontend=%s\n' "$backend" "$frontend" | tee conteo-tests.txt
+
+      - name: Subir el conteo de tests
+        uses: actions/upload-artifact@v6
+        with:
+          name: conteo-tests
+          path: conteo-tests.txt
 
       - name: dotnet publish
         run: dotnet publish Backend/SeguimientoDeObjetivos.Api/SeguimientoDeObjetivos.Api.csproj -c Release -o "${{env.DOTNET_ROOT}}/myapp"
@@ -65,6 +98,63 @@ jobs:
         with:
           name: .net-app
           path: ${{env.DOTNET_ROOT}}/myapp
+
+  # Mantiene al dia la linea "Tests:" del README con el conteo que acaban de dar
+  # las dos suites. Es el unico job con permiso de escritura, y lo unico que hace
+  # es un sed sobre una linea: no corre npm ni codigo de dependencias.
+  #
+  # No se llama a si mismo en bucle: GitHub no dispara workflows con los commits
+  # que vienen del GITHUB_TOKEN.
+  actualizar-readme:
+    runs-on: ubuntu-latest
+    needs: build
+    # Solo en push a master: en un pull request no hay donde empujar, y uno que
+    # venga de un fork ni siquiera tendria permiso.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: conteo-tests
+
+      - name: Reescribir el conteo en el README
+        run: |
+          set -euo pipefail
+
+          # Se lee con grep y cut, no con `source`: el archivo es nuestro, pero no
+          # hay razon para ejecutarlo. Y nada de `grep -P`, que no esta en todas
+          # partes (en Git Bash no, y ahi es donde se prueba esto a mano).
+          backend=$(grep  '^backend='  conteo-tests.txt | cut -d= -f2 || true)
+          frontend=$(grep '^frontend=' conteo-tests.txt | cut -d= -f2 || true)
+
+          # Si alguno viene vacio, mejor no tocar nada que dejar escrito en el
+          # README un "Tests:  en el backend".
+          if [ -z "$backend" ] || [ -z "$frontend" ]; then
+            echo "::warning::No pude leer el conteo de tests. El README se queda como esta."
+            exit 0
+          fi
+
+          sed -i -E "s/^- \*\*Tests:\*\* [0-9]+ en el backend \(xUnit\) y [0-9]+ en el frontend \(Vitest\)/- **Tests:** $backend en el backend (xUnit) y $frontend en el frontend (Vitest)/" README.md
+
+          if git diff --quiet README.md; then
+            echo "El README ya decia $backend y $frontend."
+            exit 0
+          fi
+
+          git config user.name  'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md
+          git commit -m "docs: actualizar el conteo de tests a $backend y $frontend"
+
+          # HEAD:master porque checkout deja el repo en detached HEAD. Si master se
+          # movio mientras corria el build el push rebota, y se ignora a proposito:
+          # no vale la pena poner la corrida en rojo por una linea del README, y la
+          # siguiente lo reescribe igual.
+          git push origin HEAD:master || echo 'master se movio; lo reescribe la proxima corrida.'
 
   deploy:
     runs-on: windows-latest
