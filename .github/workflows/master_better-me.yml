@@ -138,6 +138,14 @@ jobs:
             exit 0
           fi
 
+          # Sin esta comprobacion, una linea que haya cambiado de forma haria que el
+          # sed no casara, el README quedara igual y el paso dijera "ya decia 150 y
+          # 70": callaria el fallo en vez de avisarlo. Los dos casos se veian igual.
+          if ! grep -qE '^- \*\*Tests:\*\* [0-9]+ en el backend \(xUnit\) y [0-9]+ en el frontend \(Vitest\)' README.md; then
+            echo "::warning file=README.md::No encontre la linea del conteo de tests. Si la cambiaste de forma, hay que actualizar el sed de este workflow."
+            exit 0
+          fi
+
           sed -i -E "s/^- \*\*Tests:\*\* [0-9]+ en el backend \(xUnit\) y [0-9]+ en el frontend \(Vitest\)/- **Tests:** $backend en el backend (xUnit) y $frontend en el frontend (Vitest)/" README.md
 
           if git diff --quiet README.md; then
