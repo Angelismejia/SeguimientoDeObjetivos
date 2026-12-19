@@ -11,7 +11,12 @@
 /* ── CARD ─────────────────────────────────────────── */
 .card {
   display: flex;
-  width: 1050px;
+  /* 1240 no es un numero bonito al azar: deja la columna de la imagen en
+     744x600, que es justo la proporcion de loginimagen.png (1397x1126). Asi la
+     ilustracion entra entera. Con 1050 la columna quedaba en 630x600 y la
+     imagen perdia 114px por la derecha (se comia la diana y parte de los
+     libros). */
+  width: 1240px;
   max-width: 100%;
   border-radius: 20px;
   box-shadow: 0 24px 64px rgba(0,0,0,0.28);
@@ -77,14 +82,21 @@
   flex: 1;
   overflow: hidden;
   position: relative;
+  /* El mismo blanco que la esquina de arriba de la ilustracion. Cuando la
+     ventana es mas estrecha que la tarjeta el hueco deja de ser proporcional y
+     queda una banda arriba; con este fondo no se nota donde acaba la imagen. */
+  background: #fbfbfc;
 }
 .illus-img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: left center;
+  /* contain y no cover: cover recortaba la ilustracion y, en pantallas 2x y 3x,
+     la ampliaba por encima de sus 1126px de alto. Eso era lo que se veia
+     borroso, no el tamanio del texto de la pagina. */
+  object-fit: contain;
+  object-position: center bottom;
   display: block;
 }
 
