@@ -12,7 +12,7 @@
 .card {
   display: flex;
   /* 1240 no es un numero bonito al azar: deja la columna de la imagen en
-     744x600, que es justo la proporcion de loginimagen.png (1397x1126). Asi la
+     744x600, que es justo la proporcion de loginimagen.webp (1397x1126). Asi la
      ilustracion entra entera. Con 1050 la columna quedaba en 630x600 y la
      imagen perdia 114px por la derecha (se comia la diana y parte de los
      libros). */
