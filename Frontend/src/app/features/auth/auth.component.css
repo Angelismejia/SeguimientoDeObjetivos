@@ -100,30 +100,6 @@
   display: block;
 }
 
-/* Imagen A: empieza visible, se desvanece al minuto */
-.img-a {
-  opacity: 1;
-  animation: fadeA 120s infinite;
-}
-
-/* Imagen B: empieza invisible, aparece al minuto */
-.img-b {
-  opacity: 0;
-  animation: fadeB 120s infinite;
-}
-
-@keyframes fadeA {
-  0%, 48%   { opacity: 1; }
-  50%, 98%  { opacity: 0; }
-  100%      { opacity: 1; }
-}
-
-@keyframes fadeB {
-  0%, 48%   { opacity: 0; }
-  50%, 98%  { opacity: 1; }
-  100%      { opacity: 0; }
-}
-
 /* ── ENCABEZADO ───────────────────────────────────── */
 .form-face > a {
   display: block;
