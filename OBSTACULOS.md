@@ -300,6 +300,47 @@ sigue sin admitir nada). Felicitar algo terminado es simpático, pero el ánimo 
 justo cuando la persona va a mitad de camino. El texto de la alerta cambia según el
 caso.
 
+## 8. Una ilustración recortada no es un problema de tamaño de letra
+
+**El problema.** La ilustración del login se veía borrosa y mal encuadrada. El
+primer instinto fue el tamaño del texto de la página, y no tenía nada que ver.
+
+La columna de la imagen medía 630x600 y la ilustración es de 1397x1126. Con
+`object-fit: cover` eso significa dibujarla al 53 % y **recortarle 114 px por la
+derecha**: desaparecían la diana y parte de los libros. En pantallas 2x y 3x, ese
+mismo `cover` la ampliaba por encima de sus 1126 px de alto, y eso es lo que se
+leía como "borroso".
+
+El alto no dependía del texto en ningún momento: las dos caras del formulario son
+`position: absolute`, así que no empujan nada. El alto salía del `min-height: 600px`
+de `.form-col`. Achicar la letra no habría movido un píxel.
+
+**La solución.** La tarjeta pasó de 1050 a 1240 px para que la columna quede en
+744x600, que es **exactamente la proporción de la imagen** (1397/1126 = 1,24), y
+`cover` pasó a `contain`. Así entra entera y no se amplía nunca. El breakpoint de
+móvil ya hacía esto desde el principio con `aspect-ratio: 1397 / 1126`; lo que
+faltaba era que escritorio siguiera la misma regla.
+
+**Lo que se aprendió:**
+
+1. **"Se ve borroso" casi nunca es lo que uno cree.** Aquí eran dos causas
+   distintas sumadas (recorte y reescalado) y ninguna era la que se sospechaba.
+   Medir el hueco real en el navegador costó cinco minutos y descartó la hipótesis.
+2. **El hueco debe tener la proporción del contenido.** Cuando la caja y la imagen
+   comparten proporción, `cover` y `contain` dan el mismo resultado y deja de
+   importar cuál se elija.
+3. **Cuidado con los assets a medio migrar.** Había un `loginimagen.webp` ya
+   versionado, de 522x450 y sin usar por nadie. Si alguien lo hubiera conectado
+   "porque pesa menos", habría habido que ampliarlo de 522 a 744 px de ancho: el
+   borroso de verdad. Pesar menos no sirve de nada si la resolución no llega.
+4. **Lo que no se referencia, igual se despliega.** `loginimagen-a.png` y
+   `loginimagen-b.png` (3,1 MB) sobraban de un crossfade que ya no existía en el
+   HTML, pero seguían en `public/` y viajaban en cada despliegue. El CSS todavía
+   tenía sus `@keyframes`. Entre eso y un logo de 1254x1254 que se pinta a 30 px,
+   la primera carga arrastraba 2,1 MB evitables; ahora son 214 KB.
+
+---
+
 ---
 
 ## Qué queda abierto
