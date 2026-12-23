@@ -372,8 +372,10 @@ faltaba era que escritorio siguiera la misma regla.
   antes. La migración `AgregarZonaHorariaDelUsuario` hay que aplicarla en Supabase
   **antes** de desplegar: sin la columna, todo lo que lee `UserSettings` (tema,
   insignias, rachas, recordatorios) da 500.
-- **Los tests del front no corren en Windows.** `npx ng test` falla con *"Vitest
-  failed to find the runner"* en los 9 specs, incluso tras un `npm ci` limpio: se
-  cae en el módulo virtual `angular:test-bed-init` que genera `@angular/build`, no
-  en los tests. En el CI (Ubuntu) pasan, así que por ahora el CI es el único lugar
-  donde se verifican; en local hay que probar las funciones puras a mano.
+- **Los tests del front ya sí corren en Windows.** Esta entrada decía lo contrario:
+  que `npx ng test` fallaba con *"Vitest failed to find the runner"* en el módulo
+  virtual `angular:test-bed-init`, y que el CI en Ubuntu era el único sitio donde se
+  verificaban. Comprobado el 2026-12-23 en Windows 11: los 9 archivos y los 70 tests
+  pasan en local (Angular 21.2, `@angular/build` 21.2.17, Vitest 4.1.9, Node 24.15).
+  Se deja escrito el síntoma por si reaparece, pero **no hay que probar las funciones
+  puras a mano**: `cd Frontend && npx ng test --watch=false` funciona.
