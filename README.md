@@ -52,7 +52,7 @@ El proyecto arrancó como una app de consola en C# hecha para una asignatura en 
 
 ## ✅ Calidad
 
-- **Tests:** 150 en el backend (xUnit) y 70 en el frontend (Vitest). Además de la lógica
+- **Tests:** 150 en el backend (xUnit) y 73 en el frontend (Vitest). Además de la lógica
   de negocio, los tests de seguridad llaman a cada endpoint haciéndose pasar por otro
   usuario y exigen un 403.
 - **CI/CD:** cada push a `master` compila, corre los tests y, solo si pasan, despliega a
