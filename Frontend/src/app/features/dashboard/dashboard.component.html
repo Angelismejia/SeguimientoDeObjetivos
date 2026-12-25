@@ -8,8 +8,8 @@
       <span class="material-icons-round streak-card-icon">local_fire_department</span>
       <div class="streak-card-main">
         <span class="streak-card-label">Racha actual</span>
-        <span class="streak-card-days">{{ streak() }} días</span>
-        <span class="streak-card-caption">¡Sigue así! 🔥</span>
+        <span class="streak-card-days">{{ dias(streak()) }}</span>
+        <span class="streak-card-caption">{{ streak() === 0 ? '¡Empieza hoy! 💪' : '¡Sigue así! 🔥' }}</span>
       </div>
     </div>
   </div>
@@ -216,7 +216,7 @@
         </div>
         <div class="today-summary-tile summary-streak">
           <span class="material-icons-round">local_fire_department</span>
-          <span class="today-summary-value">{{ todaySummary().streakDays }} días</span>
+          <span class="today-summary-value">{{ dias(todaySummary().streakDays) }}</span>
           <span class="today-summary-label">Racha actual</span>
         </div>
       </div>

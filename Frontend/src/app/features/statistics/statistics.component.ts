@@ -10,6 +10,7 @@ import { ObjectiveService } from '../../core/services/objective.service';
 import { TaskItem } from '../../core/models/task.model';
 import { Objective, ObjectiveStatus } from '../../core/models/objective.model';
 import { completedDayKeys } from '../../core/utils/task-status.util';
+import { dias } from '../../core/utils/plural.util';
 import { mensajeDeError } from '../../core/utils/http-error.util';
 
 type Period = 'week' | 'month' | '3months' | 'year';
@@ -41,6 +42,10 @@ interface Insight {
   styleUrl: './statistics.component.css'
 })
 export class StatisticsComponent implements OnInit {
+  // Expuesto para la plantilla: alli no se puede llamar a una funcion
+  // importada, solo a un miembro de la clase.
+  protected readonly dias = dias;
+
   loading = signal(true);
   loadError = signal('');
 

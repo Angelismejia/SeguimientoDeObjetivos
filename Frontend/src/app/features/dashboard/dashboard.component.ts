@@ -10,6 +10,7 @@ import { Objective, ObjectiveStatus } from '../../core/models/objective.model';
 import { TaskItem } from '../../core/models/task.model';
 import { Category } from '../../core/models/category.model';
 import { ConfirmDialogComponent } from '../../shared/components/confirm-dialog/confirm-dialog.component';
+import { dias } from '../../core/utils/plural.util';
 import { TaskFormDialogComponent, TaskSaved } from '../../shared/components/task-form-dialog/task-form-dialog.component';
 import { recurrenceLabel, taskPriorityLabel } from '../../core/utils/task-labels';
 import { completedDayKeys, isTaskDoneOn, isTaskOverdue } from '../../core/utils/task-status.util';
@@ -26,6 +27,10 @@ import { mensajeDeError } from '../../core/utils/http-error.util';
   styleUrl: './dashboard.component.css'
 })
 export class DashboardComponent implements OnInit {
+  // Expuesto para la plantilla: alli no se puede llamar a una funcion
+  // importada, solo a un miembro de la clase.
+  protected readonly dias = dias;
+
   name: string;
   firstName: string;
   loading = signal(true);
